@@ -1020,11 +1020,11 @@ namespace FlatFileList
                 errorMessage = null;
                 return true;
             }
-            catch (ArgumentException ex)
+            catch (ArgumentException)
             {
                 //NOTE:構文の誤りは RegexParseException(ArgumentException の派生)で通知される。
                 regex = null;
-                errorMessage = $"正規表現が正しくありません。{ex.Message}";
+                errorMessage = "正規表現が正しくありません。";
                 return false;
             }
         }
