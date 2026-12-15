@@ -1,3 +1,4 @@
+using FlatFileList.Interfaces;
 using Microsoft.Extensions.Logging;
 using System.Windows;
 using System.Windows.Threading;
@@ -5,8 +6,8 @@ using System.Windows.Threading;
 namespace FlatFileList.Utilities
 {
     /// <summary>
-    /// 未処理の例外を受け止め、記録と利用者への通知を行う。
-    /// UI スレッドの例外は記録して利用者へ通知し、アプリケーションを続行させる。
+    /// 未処理の例外を受け止めて記録する。利用者への通知の方法は <see cref="IUnhandledExceptionNotifier"/> に任せる。
+    /// UI スレッドの例外は記録して利用者への通知を要求し、アプリケーションを続行させる。
     /// 待たれずに失敗した Task の例外と、Dispatcher を経由しない例外は記録だけを行う。
     /// </summary>
     public class UnhandledExceptionHandler
@@ -14,13 +15,18 @@ namespace FlatFileList.Utilities
         /// <summary>例外の記録先。</summary>
         private readonly ILogger<UnhandledExceptionHandler> _logger;
 
+        /// <summary>利用者への通知先。</summary>
+        private readonly IUnhandledExceptionNotifier _notifier;
+
         /// <summary>
         /// インスタンスを初期化する。
         /// </summary>
         /// <param name="logger">例外の記録先。</param>
-        public UnhandledExceptionHandler(ILogger<UnhandledExceptionHandler> logger)
+        /// <param name="notifier">利用者への通知先。</param>
+        public UnhandledExceptionHandler(ILogger<UnhandledExceptionHandler> logger, IUnhandledExceptionNotifier notifier)
         {
             _logger = logger;
+            _notifier = notifier;
         }
 
         /// <summary>
@@ -35,18 +41,14 @@ namespace FlatFileList.Utilities
         }
 
         /// <summary>
-        /// メインの Dispatcher が受け止めた例外を記録し、利用者へ通知する。Handled を立ててアプリケーションを続行させる。
+        /// メインの Dispatcher が受け止めた例外を記録し、利用者への通知を要求する。Handled を立ててアプリケーションを続行させる。
         /// </summary>
         /// <param name="sender">イベントの発生元。</param>
         /// <param name="e">例外の情報。</param>
         private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
             _logger.LogError(e.Exception, "UI スレッドで未処理の例外が発生しました。");
-            MessageBox.Show(
-                $"予期しないエラーが発生しました。動作がおかしい場合は、アプリを再起動してください。{Environment.NewLine}{Environment.NewLine}{e.Exception.Message}",
-                "UnhandledException",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            _notifier.Notify(e.Exception);
             e.Handled = true;
         }
 

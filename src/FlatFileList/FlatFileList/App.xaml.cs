@@ -38,6 +38,7 @@ public partial class App : Application
         builder.Services.AddSingleton<IUserSettingsStore>(userSettingsStore);
         builder.Services.AddSingleton<MainWindowViewModel>();
         builder.Services.AddSingleton<MainWindow>();
+        builder.Services.AddSingleton<IUnhandledExceptionNotifier, MessageBoxUnhandledExceptionNotifier>();
         builder.Services.AddSingleton<UnhandledExceptionHandler>();
 
         _host = builder.Build();
