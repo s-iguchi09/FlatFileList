@@ -37,6 +37,17 @@
         <Thickness x:Key="OneButtonPadding">6,0,40,0</Thickness>
         <!--  左: 枠と文字の余白 / 右: 2ボタン(ButtonSize×2) + 角丸分(TextBoxRoundWidth) + 余白  -->
         <Thickness x:Key="TwoButtonPadding">6,0,72,0</Thickness>
+        <!--  検証のある入力欄。既定の ErrorTemplate は赤枠だけでメッセージを出さないため、エラーの内容をツールチップに出す  -->
+        <Style
+            x:Key="ValidatableTextBoxStyle"
+            BasedOn="{StaticResource {x:Type TextBox}}"
+            TargetType="TextBox">
+            <Style.Triggers>
+                <Trigger Property="Validation.HasError" Value="True">
+                    <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=(Validation.Errors)/ErrorContent}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         <!--  入力欄の左に置く項目名。入力欄と文字が接しないよう右に余白を取る  -->
         <Style
             x:Key="LabelTextBlockStyle"
@@ -663,6 +674,7 @@
                                 HorizontalAlignment="Stretch"
                                 helper:TextBoxHelper.HideClearButton="True"
                                 x:FieldModifier="private"
+                                Style="{StaticResource ValidatableTextBoxStyle}"
                                 Text="{Binding FilteringFileNameText.Value, UpdateSourceTrigger=PropertyChanged}">
                                 <i:Interaction.Behaviors>
                                     <behaviors:TextBoxBehavior x:Name="TextBoxFilteringFileNameBehavior" />
@@ -707,6 +719,7 @@
                                 HorizontalAlignment="Stretch"
                                 helper:TextBoxHelper.HideClearButton="True"
                                 x:FieldModifier="private"
+                                Style="{StaticResource ValidatableTextBoxStyle}"
                                 Text="{Binding FilteringExtensionText.Value, UpdateSourceTrigger=PropertyChanged}">
                                 <i:Interaction.Behaviors>
                                     <behaviors:TextBoxBehavior x:Name="TextBoxFilteringExtensionBehavior" />
@@ -751,6 +764,7 @@
                                 HorizontalAlignment="Stretch"
                                 helper:TextBoxHelper.HideClearButton="True"
                                 x:FieldModifier="private"
+                                Style="{StaticResource ValidatableTextBoxStyle}"
                                 Text="{Binding FilteringDirectoryNameText.Value, UpdateSourceTrigger=PropertyChanged}">
                                 <i:Interaction.Behaviors>
                                     <behaviors:TextBoxBehavior x:Name="TextBoxFilteringDirectoryNameBehavior" />

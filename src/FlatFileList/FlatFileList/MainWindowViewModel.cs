@@ -12,6 +12,7 @@ using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Enumeration;
 using System.Reactive.Disposables;
@@ -90,11 +91,17 @@ namespace FlatFileList
         #endregion
 
         #region 検索後フィルター機能
-        public ReactivePropertySlim<string> FilteringFileNameText { get; } = new(string.Empty);
-        public ReactivePropertySlim<string> FilteringExtensionText { get; } = new(string.Empty);
-        public ReactivePropertySlim<string> FilteringDirectoryNameText { get; } = new(string.Empty);
+        /// <summary>ファイル名の絞り込み文字列。正規表現が有効なときは、正規表現として正しいかを検証する。</summary>
+        public ReactiveProperty<string> FilteringFileNameText { get; } = new(string.Empty);
+        /// <summary>拡張子の絞り込み文字列。正規表現が有効なときは、正規表現として正しいかを検証する。</summary>
+        public ReactiveProperty<string> FilteringExtensionText { get; } = new(string.Empty);
+        /// <summary>フォルダー名の絞り込み文字列。正規表現が有効なときは、正規表現として正しいかを検証する。</summary>
+        public ReactiveProperty<string> FilteringDirectoryNameText { get; } = new(string.Empty);
+        /// <summary>ファイル名の絞り込み文字列を正規表現として扱うかどうか。</summary>
         public ReactivePropertySlim<bool> IsRegexFileNameSearchEnabled { get; } = new(false);
+        /// <summary>拡張子の絞り込み文字列を正規表現として扱うかどうか。</summary>
         public ReactivePropertySlim<bool> IsRegexExtensionTextSearchEnabled { get; } = new(false);
+        /// <summary>フォルダー名の絞り込み文字列を正規表現として扱うかどうか。</summary>
         public ReactivePropertySlim<bool> IsRegexDirectoryNameSearchEnabled { get; } = new(false);
         public ReactiveProperty<DateTime?> FilteringLastWriteTime { get; } = new();
         public ReactivePropertySlim<ComparisonConditionType> FilteringLastWriteTimeComparisonConditionType { get; } = new(ComparisonConditionType.LessThan);
@@ -403,6 +410,16 @@ namespace FlatFileList
             #endregion
 
             #region 検索後フィルター機能
+
+            //NOTE:正規表現が有効なときだけ、入力が正規表現として正しいかを検証し、誤りを入力欄にエラーとして表示する。
+            //     誤った正規表現の条件は、絞り込み・検索では無視する(CreateIsMatchSingleFunc を参照)。
+            //     正規表現の有効・無効を切り替えたときは、入力が同じでも結果が変わるため検証し直す。
+            FilteringFileNameText.SetValidateNotifyError(text => ValidateRegexPattern(IsRegexFileNameSearchEnabled.Value, text));
+            FilteringExtensionText.SetValidateNotifyError(text => ValidateRegexPattern(IsRegexExtensionTextSearchEnabled.Value, text));
+            FilteringDirectoryNameText.SetValidateNotifyError(text => ValidateRegexPattern(IsRegexDirectoryNameSearchEnabled.Value, text));
+            IsRegexFileNameSearchEnabled.Subscribe(_ => FilteringFileNameText.ForceValidate()).AddTo(_disposable);
+            IsRegexExtensionTextSearchEnabled.Subscribe(_ => FilteringExtensionText.ForceValidate()).AddTo(_disposable);
+            IsRegexDirectoryNameSearchEnabled.Subscribe(_ => FilteringDirectoryNameText.ForceValidate()).AddTo(_disposable);
 
             void RefreshIsMatchedOnUIDispatcher()
             {
@@ -947,6 +964,8 @@ namespace FlatFileList
 
         /// <summary>
         /// 1つの文字列がフィルター条件に一致するかを判定する述語を生成する。検索文字列が空なら常に一致とみなす。
+        /// 正規表現として扱う場合に検索文字列が正規表現として正しくなければ、その条件は無視して常に一致とみなす
+        /// (誤りは <see cref="ValidateRegexPattern"/> の検証で入力欄に表示する)。
         /// </summary>
         /// <param name="useRegex">正規表現として扱うかどうか。<see langword="false"/> の場合は大文字小文字を無視した部分一致。</param>
         /// <param name="searchText">検索文字列。</param>
@@ -961,12 +980,53 @@ namespace FlatFileList
             if(useRegex)
             {
                 //NOTE:全行に対して照合するため、コンパイル済みにして1件あたりの照合を速くする。
-                Regex r = new(searchText, RegexOptions.Compiled);
-                return r.IsMatch;
+                return TryCreateRegex(searchText, RegexOptions.Compiled, out var r, out _) ? r.IsMatch : _ => true;
             }
 
             //NOTE:カルチャ依存の比較は1件あたりのコストが高いため、序数比較(大文字小文字無視)にする。
             return target => target.Contains(searchText, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// 絞り込み文字列を検証し、正規表現として扱う設定で正規表現として正しくない場合にエラーメッセージを返す。
+        /// </summary>
+        /// <param name="useRegex">正規表現として扱うかどうか。<see langword="false"/> の場合は検証しない。</param>
+        /// <param name="pattern">絞り込み文字列。</param>
+        /// <returns>誤りがある場合はエラーメッセージ、ない場合は <see langword="null"/>。</returns>
+        private static string? ValidateRegexPattern(bool useRegex, string? pattern)
+        {
+            if (!useRegex || string.IsNullOrEmpty(pattern))
+            {
+                return null;
+            }
+
+            //NOTE:検証では照合しないため、コンパイルせずに構文だけを確かめる。
+            return TryCreateRegex(pattern, RegexOptions.None, out _, out var errorMessage) ? null : errorMessage;
+        }
+
+        /// <summary>
+        /// 正規表現を生成する。パターンが正規表現として正しくない場合は例外を投げずに失敗を返す。
+        /// </summary>
+        /// <param name="pattern">正規表現のパターン。</param>
+        /// <param name="options">正規表現のオプション。</param>
+        /// <param name="regex">生成した正規表現。失敗した場合は <see langword="null"/>。</param>
+        /// <param name="errorMessage">失敗した理由を表すメッセージ。成功した場合は <see langword="null"/>。</param>
+        /// <returns>生成できた場合に <see langword="true"/>。</returns>
+        private static bool TryCreateRegex(string pattern, RegexOptions options, [NotNullWhen(true)] out Regex? regex, out string? errorMessage)
+        {
+            try
+            {
+                regex = new Regex(pattern, options);
+                errorMessage = null;
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                //NOTE:構文の誤りは RegexParseException(ArgumentException の派生)で通知される。
+                regex = null;
+                errorMessage = "正規表現が正しくありません。";
+                return false;
+            }
         }
 
         /// <summary>

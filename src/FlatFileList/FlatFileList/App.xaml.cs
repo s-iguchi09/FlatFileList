@@ -38,12 +38,15 @@ public partial class App : Application
         builder.Services.AddSingleton<IUserSettingsStore>(userSettingsStore);
         builder.Services.AddSingleton<MainWindowViewModel>();
         builder.Services.AddSingleton<MainWindow>();
+        builder.Services.AddSingleton<IUnhandledExceptionNotifier, MessageBoxUnhandledExceptionNotifier>();
+        builder.Services.AddSingleton<UnhandledExceptionHandler>();
 
         _host = builder.Build();
     }
 
     /// <summary>
-    /// アプリケーション起動時の処理。UI要素の言語を現在のカルチャに合わせて設定し、ホストを開始してメインウィンドウを表示する。
+    /// アプリケーション起動時の処理。UI要素の言語を現在のカルチャに合わせて設定し、ホストを開始してメインウィンドウを表示した後、
+    /// 未処理の例外を受け止めるハンドラを登録する。
     /// </summary>
     /// <param name="e">起動イベントの引数。</param>
     protected override void OnStartup(StartupEventArgs e)
@@ -57,6 +60,9 @@ public partial class App : Application
 
         _host.Start();
         _host.Services.GetRequiredService<MainWindow>().Show();
+
+        //NOTE:メインウィンドウを表示してから登録する。起動途中の例外まで握りつぶすと、ウィンドウの無いプロセスが残るため。
+        _host.Services.GetRequiredService<UnhandledExceptionHandler>().Register(this);
     }
 
     /// <summary>
